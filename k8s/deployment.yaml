@@ -1,0 +1,118 @@
+---
+# PersistentVolumeClaim for data storage
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: family-hub-pvc
+  namespace: default
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+  # Use your cluster's default storage class
+  # storageClassName: local-path  # Uncomment and adjust if needed
+
+---
+# Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: family-hub
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: family-hub
+  template:
+    metadata:
+      labels:
+        app: family-hub
+    spec:
+      containers:
+      - name: family-hub
+        image: blankgen/family-hub:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 3001
+          name: http
+        env:
+        - name: PORT
+          value: "3001"
+        - name: JWT_SECRET
+          value: "JWT_SECRET"
+        - name: NODE_ENV
+          value: "production"
+        volumeMounts:
+        - name: data
+          mountPath: /data
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 3001
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          failureThreshold: 5
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 3001
+          initialDelaySeconds: 5
+          periodSeconds: 5
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: family-hub-pvc
+
+---
+# Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: family-hub
+  namespace: default
+spec:
+  type: ClusterIP
+  selector:
+    app: family-hub
+  ports:
+  - port: 80
+    targetPort: 3001
+    protocol: TCP
+    name: http
+
+---
+# Ingress
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: family-hub
+  namespace: default
+  annotations:
+    kubernetes.io/ingress.class: traefik
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  tls:
+  - hosts:
+    - yourdomain.here.com
+    secretName: family-hub-tls
+  rules:
+  - host: yourdomain.here.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: family-hub
+            port:
+              number: 80
