@@ -33,7 +33,7 @@ spec:
     spec:
       containers:
       - name: family-hub
-        image: blankgen/family-hub:latest
+        image: dockerhub_username/family-hub:latest
         imagePullPolicy: Always
         ports:
         - containerPort: 3001
